@@ -48,6 +48,8 @@ Add card > M3U Caster Guide Card for a dense channel list suited to a wall-mount
 
 Tap a row (or, in the timeline grid, a row or any programme block) to open a sheet listing the configured TVs, each with its current status, and tap a TV to cast there. Tap the TV a channel is already playing on and the sheet stops it instead of re-casting it. A small badge names any configured TV currently showing that channel, so a glance at the list shows what is on without opening the sheet.
 
+Some panels run "event" channels (SEC+ / ACC extra, Paramount+, Peacock, ESPN+, FOX ONE, and similar groups) whose channel name is rewritten every event to something like `SEC+ / ACC extra 03: Kentucky Basketball: Courtside Report`, the channel's own group and a per-event number baked into the name itself. The guide strips that leading label when it matches the channel's group, so the row just shows the channel number and the event, `7809 · Kentucky Basketball: Courtside Report` here. A name with no such prefix, or an unrelated one, is shown as-is.
+
 ## QuadStream multiview (Apple TV)
 
 QuadStream plays four streams in a grid on an Apple TV and reads its sources from a stream set on quadstream.tv.

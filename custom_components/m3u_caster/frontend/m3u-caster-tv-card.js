@@ -21,6 +21,29 @@ const GRID_RULER_PX = 28;
 // interpolated into markup, attribute values and text content alike.
 const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+// Dynamic "event" channels (SEC+ / ACC extra, Paramount+, Peacock, ESPN+, FOX ONE, ...) bake their
+// own group label and a per-event number into the channel name, e.g. "SEC+ / ACC extra 03: Kentucky
+// Basketball: Courtside Report" or "Paramount+ 02: cbssportshq: Scoreboard Final". Strip those leading
+// labels for display so the Guide Card shows just the event, keeping the channel number shown separately.
+// A name with no such prefix (or a normal "US: Channel" name unrelated to its own group) is untouched.
+const BARE_SLUG_RE = /^[a-z0-9]+$/;
+const displayName = (c) => {
+  let name = c.name || "";
+  const groupTail = (c.group || "").split("|").pop().trim().toLowerCase();
+  for (let i = 0; i < 2; i++) {
+    const idx = name.indexOf(":");
+    if (idx < 0) break;
+    const seg = name.slice(0, idx).trim();
+    const segNorm = seg.replace(/\s*\d+\s*$/, "").trim().toLowerCase();
+    const isGroupLabel = !!groupTail && (segNorm === groupTail || segNorm.startsWith(groupTail) || groupTail.startsWith(segNorm));
+    // A bare lowercase slug (no spaces/punctuation) only counts once we've already peeled one group
+    // label, so an unrelated "US: Channel" name is never touched on its own.
+    const isSlug = i > 0 && BARE_SLUG_RE.test(seg) && seg.length <= 24;
+    if (!isGroupLabel && !isSlug) break;
+    name = name.slice(idx + 1).trim();
+  }
+  return name || c.name || "";
+};
 const guideChannels = (hass, guide) => {
   const st = hass.states[guide];
   return st && Array.isArray(st.attributes.channels) ? st.attributes.channels : [];
@@ -437,7 +460,7 @@ class M3uCasterGuideCard extends HTMLElement {
       const badges = (nowMap[c.stream_id] || []).map((n) => `<span class="badge">${esc(n)}</span>`).join("");
       return `<div class="row" data-stream-id="${esc(c.stream_id)}" role="button" tabindex="0">
         <div class="logo">${logo}</div>
-        <div class="info"><div class="name">${num}${esc(c.name)}</div><div class="now">${esc(c.now || "")}</div></div>
+        <div class="info"><div class="name">${num}${esc(displayName(c))}</div><div class="now">${esc(c.now || "")}</div></div>
         <div class="badges" style="${badges ? "" : "display:none"}">${badges}</div>
       </div>`;
     }).join("");
@@ -448,6 +471,13 @@ class M3uCasterGuideCard extends HTMLElement {
     list.querySelectorAll(".row").forEach((row) => {
       const c = byId[row.dataset.streamId];
       if (!c) return;
+      // Event channels (SEC+/ACC extra, Paramount+, ...) get a new name every poll as the live event
+      // changes at the same stream_id, so the name line needs refreshing here too, not just on first paint.
+      const nameEl = row.querySelector(".name");
+      if (nameEl) {
+        const num = c.number ? `${esc(String(c.number))} · ` : "";
+        nameEl.innerHTML = `${num}${esc(displayName(c))}`;
+      }
       const nowEl = row.querySelector(".now");
       if (nowEl) nowEl.textContent = c.now || "";
       const badgesEl = row.querySelector(".badges");
@@ -480,7 +510,7 @@ class M3uCasterGuideCard extends HTMLElement {
       return `<button class="target${isThis ? " live" : ""}" data-target="${esc(id)}">
         <span class="tname">${esc(this._targetName(id))}</span><span class="tstatus">${esc(status)}</span></button>`;
     }).join("") || `<div class="empty">No TVs configured. Add TVs in the card editor.</div>`;
-    overlay.querySelector(".sheet").innerHTML = `<div class="sheet-hdr">${esc(ch.name)}</div>${rows}<button class="cancel">Cancel</button>`;
+    overlay.querySelector(".sheet").innerHTML = `<div class="sheet-hdr">${esc(displayName(ch))}</div>${rows}<button class="cancel">Cancel</button>`;
     overlay.querySelectorAll(".target").forEach((b) => b.addEventListener("click", () => this._pick(b.dataset.target)));
     overlay.querySelector(".cancel").addEventListener("click", () => this._closePicker());
   }
@@ -501,7 +531,7 @@ class M3uCasterGuideCard extends HTMLElement {
       const badges = (nowMap[c.stream_id] || []).map((n) => `<span class="badge">${esc(n)}</span>`).join("");
       return `<div class="chan-row" data-stream-id="${esc(c.stream_id)}" role="button" tabindex="0">
         <div class="logo">${logo}</div>
-        <div class="name">${num}${esc(c.name)}</div>
+        <div class="name">${num}${esc(displayName(c))}</div>
         <div class="badges" style="${badges ? "" : "display:none"}">${badges}</div>
       </div>`;
     }).join("");
@@ -548,6 +578,14 @@ class M3uCasterGuideCard extends HTMLElement {
       chanCol.dataset.sig = sig;
     } else {
       chanCol.querySelectorAll(".chan-row").forEach((row) => {
+        const c = channels.find((x) => x.stream_id === row.dataset.streamId);
+        if (!c) return;
+        // Same reason as the list layout's _patchRows: these channels' names change every poll.
+        const nameEl = row.querySelector(".name");
+        if (nameEl) {
+          const num = c.number ? `${esc(String(c.number))} · ` : "";
+          nameEl.innerHTML = `${num}${esc(displayName(c))}`;
+        }
         const names = nowMap[row.dataset.streamId] || [];
         const badgesEl = row.querySelector(".badges");
         if (badgesEl) { badgesEl.style.display = names.length ? "" : "none"; badgesEl.innerHTML = names.map((n) => `<span class="badge">${esc(n)}</span>`).join(""); }
